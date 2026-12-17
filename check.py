@@ -40,6 +40,19 @@ def anzeigen(seite):
                    qm=qm.group(1) if qm else "?", zi=zi.group(1) if zi else "?",
                    preis=preis.group(1) if preis else "?", gesuch=" Gesuch " in f" {text} ")
 
+PASST_NICHT = re.compile(r"einzelperson|für (eine|1) person|nur (für )?(studenten|senioren|wochenend)|wg-zimmer|möbliert auf zeit", re.I)
+
+def angebot(url):
+    """Faktencheck auf der Inseratsseite: echtes Angebot und für ein Paar möglich?"""
+    try:
+        seite = get(url)
+    except Exception:
+        return True  # im Zweifel melden
+    if '"ad_type":"WANTED"' in seite:
+        return False
+    text = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>", " ", seite, flags=re.S)))
+    return not PASST_NICHT.search(text)
+
 def telegram(a):
     preis = "Preis auf Anfrage" if a["preis"] in ("?", "1") else f'{a["preis"]} € (laut Inserat)'
     text = (f'⚡ <b>Gerade neu auf Kleinanzeigen</b>\n<b>{html.escape(a["titel"])}</b>\n'
@@ -68,6 +81,8 @@ def main():
     neu = 0
     for a in liste:
         if seen is not None and a["id"] not in seen and not a["gesuch"] and not RAUS.search(a["titel"]) and a["km"] <= MAX_KM:
+            if not angebot(a["url"]):
+                print("übersprungen (kein Angebot / nicht für Paare):", a["titel"]); continue
             telegram(a); neu += 1; print("Telegram:", a["titel"])
     alle = (seen or set()) | {a["id"] for a in liste}
     json.dump(sorted(alle)[-2000:], open("seen.json", "w"))
